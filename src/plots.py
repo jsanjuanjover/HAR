@@ -1,4 +1,4 @@
-"""Funciones de gráficos copiadas de 0x_prueba.ipynb.
+"""Funciones de gráficos copiadas de docs/pruebas/0x_prueba.ipynb.
 
 Reciben `df` (capa 1 con `date` ya convertida a datetime) como argumento.
 `bokeh_panels` requiere haber llamado a bokeh.io.output_notebook() en el notebook.
