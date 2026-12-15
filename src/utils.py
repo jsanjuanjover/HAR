@@ -1,4 +1,4 @@
-"""Funciones copiadas de 00_load_dataset.ipynb, 01_preprocessing.ipynb y docs/pruebas/0x_prueba.ipynb.
+"""Funciones copiadas de 00_load_dataset.ipynb, 01_preprocessing.ipynb, 02_segmentation.ipynb, 03_loso_features.ipynb y docs/pruebas/0x_prueba.ipynb.
 
 Los gráficos están en src/plots.py.
 
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy import signal
+from scipy import signal, stats
 
 # Constantes (definidas en el notebook)
 SENSOR_COLS = {
@@ -126,3 +126,70 @@ def lowpass_filtfilt(x, fs, fc, order):
     """
     b, a = signal.butter(order, fc, btype="low", fs=fs)
     return signal.filtfilt(b, a, x, axis=0)
+
+
+# --- Segmentación (02_segmentation) -----------------------------------------------------------
+
+def detect_strokes(mag, alpha, distance):
+    """Índices de los picos de mag con height = alpha * p99 de la sesión y distancia mínima `distance`.
+    Busca por tramos sin NaN (cortes de J4), para no detectar picos en los bordes de un corte."""
+    mag = np.asarray(mag, dtype=float)
+    height = alpha * np.nanquantile(mag, 0.99)
+    valid = ~np.isnan(mag)
+    edges = np.diff(np.concatenate(([0], valid.astype(int), [0])))
+    peaks = []
+    for start, end in zip(np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)):
+        p, _ = signal.find_peaks(mag[start:end], height=height, distance=distance)
+        peaks.append(p + start)
+    return np.concatenate(peaks), height
+
+
+def extract_windows(x, peaks, pre, post):
+    """Ventanas x[p - pre : p + post + 1] de cada pico. Devuelve (ventanas, completa), donde `completa`
+    es False si la ventana se sale de la señal o contiene NaN (esas no están en `ventanas`)."""
+    x = np.asarray(x, dtype=float)
+    complete = np.array([p >= pre and p + post < len(x) and not np.isnan(x[p - pre:p + post + 1]).any()
+                         for p in peaks], dtype=bool)
+    wins = [x[p - pre:p + post + 1] for p in np.asarray(peaks)[complete]]
+    return np.array(wins).reshape(-1, pre + 1 + post, x.shape[1]), complete
+
+
+# --- Features (03_loso_features) --------------------------------------------------------------
+
+def spectral_energy(x):
+    """Energía espectral de cada señal (Liu 2020): suma de |FFT|^2 dividida por el nº de muestras de la ventana."""
+    return (np.abs(np.fft.fft(x, axis=1)) ** 2).sum(axis=1) / x.shape[1]
+
+
+def spectral_entropy(x):
+    """Entropía espectral de cada señal (eje 1 = tiempo), entre 0 y 1: baja si la energía se concentra en
+    pocas frecuencias, alta si se reparte entre muchas. Se quita la media y no se cuenta la de 0 Hz."""
+    power = np.abs(np.fft.rfft(x - x.mean(axis=1, keepdims=True), axis=1))[:, 1:] ** 2
+    p = power / power.sum(axis=1, keepdims=True)
+    return -(p * np.log(p + 1e-12)).sum(axis=1) / np.log(p.shape[1])
+
+
+def time_features(x, names, fs, pre, search_s):
+    """55 features de tiempo por ventana. x: (ventanas, muestras, 8 señales) = 3 ACC, 3 GYR, |ACC| y |GYR|."""
+    feats = {}
+
+    # 6 estadísticos x 8 señales = 48
+    for j, name in enumerate(names):
+        s = x[:, :, j]
+        feats[f"{name}_mean"] = s.mean(axis=1)
+        feats[f"{name}_std"] = s.std(axis=1)
+        feats[f"{name}_min"] = s.min(axis=1)
+        feats[f"{name}_max"] = s.max(axis=1)
+        feats[f"{name}_skew"] = stats.skew(s, axis=1)       # asimetría
+        feats[f"{name}_kurt"] = stats.kurtosis(s, axis=1)   # curtosis (0 = distribución normal)
+
+    # Correlación entre ejes del mismo sensor = 6
+    z = (x - x.mean(axis=1, keepdims=True)) / x.std(axis=1, keepdims=True)
+    for a, b in [(0, 1), (0, 2), (1, 2), (3, 4), (3, 5), (4, 5)]:
+        feats[f"corr_{names[a]}_{names[b]}"] = (z[:, :, a] * z[:, :, b]).mean(axis=1)
+
+    # Segundos entre el pico de |GYR| y el de |ACC| (negativo = antes), buscado a +-search_s = 1
+    n = int(search_s * fs)
+    gyr_near_peak = x[:, pre - n:pre + n + 1, 7]
+    feats["gyr_peak_time_s"] = (gyr_near_peak.argmax(axis=1) - n) / fs
+    return pd.DataFrame(feats)
