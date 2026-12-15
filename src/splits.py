@@ -63,6 +63,7 @@ def load_folds(path, player_id, stroke, t_peak_s):
     """Devuelve (folds, seed). Falla si las ventanas no son las mismas con las que se crearon."""
     saved = json.loads(path.read_text())
     assert saved["windows_id"] == windows_id(player_id, stroke, t_peak_s), (
-        "las ventanas han cambiado desde que se crearon los folds: vuelve a ejecutar 03_loso_features.ipynb")
+        "las ventanas han cambiado desde que se crearon los folds: vuelve a ejecutar "
+        "docs/pruebas/03_loso_features_extras.ipynb")
     check_folds(saved["folds"], player_id)
     return saved["folds"], saved["seed"]
