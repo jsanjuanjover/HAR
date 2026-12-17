@@ -1,4 +1,4 @@
-"""Funciones copiadas de 00_load_dataset.ipynb, 01_preprocessing.ipynb, 02_segmentation.ipynb, 03_loso_features.ipynb y docs/pruebas/0x_prueba.ipynb.
+"""Funciones copiadas de 00_load_dataset.ipynb, 01_preprocessing.ipynb, 02_segmentation.ipynb, 03_features.ipynb y docs/pruebas/0x_prueba.ipynb.
 
 Los gráficos están en src/plots.py.
 
@@ -154,7 +154,7 @@ def extract_windows(x, peaks, pre, post):
     return np.array(wins).reshape(-1, pre + 1 + post, x.shape[1]), complete
 
 
-# --- Features (03_loso_features) --------------------------------------------------------------
+# --- Features (03_features) --------------------------------------------------------------
 
 def spectral_energy(x):
     """Energía espectral de cada señal (Liu 2020): suma de |FFT|^2 dividida por el nº de muestras de la ventana."""

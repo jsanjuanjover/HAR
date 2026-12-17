@@ -64,6 +64,6 @@ def load_folds(path, player_id, stroke, t_peak_s):
     saved = json.loads(path.read_text())
     assert saved["windows_id"] == windows_id(player_id, stroke, t_peak_s), (
         "las ventanas han cambiado desde que se crearon los folds: vuelve a ejecutar "
-        "docs/pruebas/03_loso_features_extras.ipynb")
+        "docs/pruebas/03_features_extras.ipynb")
     check_folds(saved["folds"], player_id)
     return saved["folds"], saved["seed"]
